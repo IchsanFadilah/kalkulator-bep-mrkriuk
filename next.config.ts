@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Izinkan akses HMR dari device di LAN (dev only)
+  allowedDevOrigins: ["192.168.1.15"],
 };
 
 export default nextConfig;
