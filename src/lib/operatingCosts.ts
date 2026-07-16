@@ -15,7 +15,11 @@ export const OPERATING_COST_FIELDS: readonly {
 }[] = [
   { key: "listrik", label: "Listrik", description: "Biaya listrik bulanan" },
   { key: "air", label: "Air", description: "Biaya air bulanan" },
-  { key: "lainnya", label: "Lainnya", description: "Biaya operasional lain bulanan" },
+  {
+    key: "lainnya",
+    label: "Lainnya",
+    description: "Biaya operasional lain bulanan",
+  },
 ] as const;
 
 /** Field OpEx di Public (termasuk sewa) — nilai per bulan */
@@ -24,10 +28,18 @@ export const PUBLIC_OPERATING_COST_FIELDS: readonly {
   label: string;
   description: string;
 }[] = [
-  { key: "sewa", label: "Sewa", description: "Sewa tempat / lapak bulanan" },
+  {
+    key: "sewa",
+    label: "Sewa Tempat",
+    description: "Sewa tempat / lapak bulanan",
+  },
   { key: "listrik", label: "Listrik", description: "Biaya listrik bulanan" },
   { key: "air", label: "Air", description: "Biaya air bulanan" },
-  { key: "lainnya", label: "Lainnya", description: "Biaya operasional lain bulanan" },
+  {
+    key: "lainnya",
+    label: "Lainnya",
+    description: "Biaya operasional lain bulanan",
+  },
 ] as const;
 
 export function emptyOperatingCosts(): OperatingCostBreakdown {
@@ -65,7 +77,7 @@ export function sumPublicOperatingCosts(costs: PublicOperatingCosts): number {
 export function buildPublicOperatingCosts(
   _config: ScenarioConfig,
   premisesType: PremisesType,
-  rentAmount: number = 0
+  rentAmount: number = 0,
 ): PublicOperatingCosts {
   return {
     sewa: premisesType === "rent" ? Math.max(0, rentAmount) : 0,
@@ -84,7 +96,7 @@ export function emptyPublicOperatingCosts(): PublicOperatingCosts {
  * Total OpEx bulanan di Public (rincian saja, tanpa gaji).
  */
 export function getMonthlyOperatingCost(
-  publicOpEx: PublicOperatingCosts
+  publicOpEx: PublicOperatingCosts,
 ): number {
   return sumPublicOperatingCosts(publicOpEx);
 }
@@ -100,7 +112,7 @@ export function getEffectiveDailyOperatingCost(
   publicOpEx: PublicOperatingCosts,
   managerType: ManagerType = "self",
   /** Gaji karyawan per bulan */
-  laborAmount: number = 0
+  laborAmount: number = 0,
 ): number {
   const monthlyBase = sumPublicOperatingCosts(publicOpEx);
   const monthlyLabor =
@@ -113,7 +125,7 @@ export function applyPublicOperatingCostTotal(
   costs: PublicOperatingCosts,
   total: number,
   /** Jika false, sewa tidak ikut di "fixed" (milik sendiri) */
-  includeSewa: boolean
+  includeSewa: boolean,
 ): PublicOperatingCosts {
   const t = Math.max(0, total);
   const fixed =
@@ -135,7 +147,7 @@ export function applyPublicOperatingCostTotal(
 export function mergeOperatingCosts(
   raw: (Partial<OperatingCostBreakdown> & { sewa?: number }) | undefined,
   fallback: OperatingCostBreakdown,
-  legacyTotal?: number
+  legacyTotal?: number,
 ): OperatingCostBreakdown {
   const base: OperatingCostBreakdown = {
     listrik: Math.max(0, Number(fallback.listrik) || 0),
@@ -180,11 +192,10 @@ export function mergeOperatingCosts(
  */
 export function applyOperatingCostTotal(
   costs: OperatingCostBreakdown,
-  total: number
+  total: number,
 ): OperatingCostBreakdown {
   const t = Math.max(0, total);
-  const fixed =
-    Math.max(0, costs.listrik) + Math.max(0, costs.air);
+  const fixed = Math.max(0, costs.listrik) + Math.max(0, costs.air);
   return {
     ...costs,
     lainnya: Math.max(0, t - fixed),

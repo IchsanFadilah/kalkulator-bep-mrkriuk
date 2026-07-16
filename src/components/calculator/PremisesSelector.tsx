@@ -16,7 +16,7 @@ const OPTIONS: { value: PremisesType; label: string; hint: string }[] = [
   },
   {
     value: "rent",
-    label: "Sewa Tempat",
+    label: "Sewa",
     hint: "Isi nilai sewa di Biaya Operasional",
   },
 ];
