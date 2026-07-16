@@ -16,7 +16,7 @@ const OPTIONS: { value: PremisesType; label: string; hint: string }[] = [
   },
   {
     value: "rent",
-    label: "Sewa",
+    label: "Sewa Tempat",
     hint: "Isi nilai sewa di Biaya Operasional",
   },
 ];
@@ -42,7 +42,7 @@ export function PremisesSelector({
                 "flex flex-1 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition",
                 checked
                   ? "border-blue-500 bg-blue-50/80 ring-1 ring-blue-500/30 dark:border-blue-500 dark:bg-blue-950/30"
-                  : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600"
+                  : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600",
               )}
             >
               <input
