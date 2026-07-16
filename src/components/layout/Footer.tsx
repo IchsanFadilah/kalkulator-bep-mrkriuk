@@ -7,7 +7,9 @@ export function Footer() {
         <span>
           © {new Date().getFullYear()} {APP_NAME}
         </span>
-        <span className="text-slate-400">Estimasi BEP · data lokal browser</span>
+        <span className="text-slate-400">
+          Estimasi BEP · by Muhamad Ichsan Fadilah &copy; All Rights Reserved
+        </span>
       </div>
     </footer>
   );
