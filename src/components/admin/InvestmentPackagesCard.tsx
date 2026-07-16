@@ -9,8 +9,8 @@ import type { InvestmentPackages } from "@/types";
 
 interface InvestmentPackagesCardProps {
   packages: InvestmentPackages;
-  onSave: (packages: InvestmentPackages) => boolean;
-  onReset: () => boolean;
+  onSave: (packages: InvestmentPackages) => boolean | Promise<boolean>;
+  onReset: () => boolean | Promise<boolean>;
 }
 
 interface DraftPackages {
@@ -102,24 +102,26 @@ export function InvestmentPackagesCard({
     draftValues.booth !== baseline.booth ||
     draftValues.gerobak !== baseline.gerobak;
 
-  function handleSave() {
+  async function handleSave() {
     setSaving(true);
     const next: InvestmentPackages = {
       booth: Math.max(0, draftValues.booth),
       gerobak: Math.max(0, draftValues.gerobak),
     };
-    const ok = onSave(next);
-    if (ok) {
-      // Langsung anggap tersimpan — jangan tunggu re-render parent
-      setBaseline(next);
-      setDraft(toDraft(next));
+    try {
+      const ok = await onSave(next);
+      if (ok) {
+        setBaseline(next);
+        setDraft(toDraft(next));
+      }
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
-  function handleReset() {
+  async function handleReset() {
     const next = normalizePackages(DEFAULT_INVESTMENT);
-    const ok = onReset();
+    const ok = await onReset();
     if (ok) {
       setBaseline(next);
       setDraft(toDraft(next));

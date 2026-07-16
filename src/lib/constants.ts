@@ -3,13 +3,15 @@ import type { PresetScenarioId, ScenarioId } from "@/types";
 
 export const APP_NAME = "Kalkulator BEP";
 
-export const ADMIN_PASSWORD = "admin123";
+/**
+ * Password admin default hanya untuk dev lokal tanpa .env.
+ * Production: set ADMIN_PASSWORD di Vercel Environment Variables.
+ * (Nilai di sini tidak dipakai client login — cek di server.)
+ */
+export const ADMIN_PASSWORD_DEV_FALLBACK = "admin123";
 
 export const STORAGE_KEYS = {
-  adminAuth: "bep_admin_auth",
-  scenarioPresets: "bep_scenario_presets",
-  investmentPackages: "bep_investment_packages",
-  /** Biaya operasional Public (sewa, listrik, air, lainnya, gaji, tipe tempat/pengelola) */
+  /** Biaya operasional Public (per browser — tidak shared) */
   publicCosts: "bep_public_costs",
 } as const;
 

@@ -1,8 +1,6 @@
 import { DEFAULT_PRESETS } from "./defaults";
-import { STORAGE_KEYS } from "./constants";
 import { mergeOperatingCosts, sumOperatingCosts } from "./operatingCosts";
 import { syncPackPcs } from "./quantities";
-import { getJson, setJson } from "./storage";
 import type {
   AdditionalHpp,
   DailyQuantities,
@@ -120,26 +118,8 @@ export function mergePresets(
   return result;
 }
 
-export function loadPresets(): ScenarioPresets {
-  const stored = getJson<Partial<ScenarioPresets> | null>(
-    STORAGE_KEYS.scenarioPresets,
-    null
-  );
-  return mergePresets(stored);
-}
-
-export function savePresets(presets: ScenarioPresets): boolean {
-  return setJson(STORAGE_KEYS.scenarioPresets, presets);
-}
-
 export function cloneConfig(config: ScenarioConfig): ScenarioConfig {
   return mergeConfig(config, DEFAULT_PRESETS.mid);
-}
-
-export function seedPresetsToStorage(): ScenarioPresets {
-  const seeded = mergePresets(DEFAULT_PRESETS);
-  savePresets(seeded);
-  return seeded;
 }
 
 export function configDailyOpEx(config: ScenarioConfig): number {

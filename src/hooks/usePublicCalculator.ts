@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { calculateBep } from "@/lib/calculations";
 import { DEFAULT_DAYS, getSeedQuantities } from "@/lib/defaults";
 import { getEffectiveDailyOperatingCost } from "@/lib/operatingCosts";
-import { cloneConfig, loadPresets } from "@/lib/presets";
+import { cloneConfig } from "@/lib/presets";
 import {
   DEFAULT_PUBLIC_COSTS_STATE,
   EMPTY_PUBLIC_COSTS,
@@ -117,12 +117,11 @@ export function usePublicCalculator() {
     setCostsReady(true);
   }, []);
 
-  // Sync qty dari Admin (setelah load / simpan / ganti skenario)
+  // Sync qty dari Admin shared (setelah load API / ganti skenario)
   useEffect(() => {
     if (!ready) return;
     if (isPreset(scenario)) {
-      const source = presets[scenario]?.quantities ? presets : loadPresets();
-      setQuantities(quantitiesFromPreset(source, scenario));
+      setQuantities(quantitiesFromPreset(presets, scenario));
     }
   }, [ready, scenario, presets]);
 
@@ -132,11 +131,11 @@ export function usePublicCalculator() {
     if (q && isPreset(q as ScenarioId)) {
       const id = q as PresetScenarioId;
       setScenarioState(id);
-      setQuantities(quantitiesFromPreset(loadPresets(), id));
+      setQuantities(quantitiesFromPreset(presets, id));
       setDaysState(DEFAULT_DAYS);
       setCustomConfig(null);
     }
-  }, [searchParams, ready]);
+  }, [searchParams, ready, presets]);
 
   const activeConfig = baseConfig;
 

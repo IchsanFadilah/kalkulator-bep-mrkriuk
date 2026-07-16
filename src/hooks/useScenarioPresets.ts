@@ -2,13 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_PRESETS } from "@/lib/defaults";
-import { STORAGE_KEYS } from "@/lib/constants";
-import {
-  cloneConfig,
-  loadPresets,
-  mergePresets,
-  savePresets,
-} from "@/lib/presets";
+import { cloneConfig, mergePresets } from "@/lib/presets";
 import type {
   PresetScenarioId,
   ScenarioConfig,
@@ -20,9 +14,41 @@ export type ToastState = {
   tone: "success" | "error" | "info";
 } | null;
 
+async function fetchPresets(): Promise<ScenarioPresets> {
+  const res = await fetch("/api/presets", {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Gagal memuat presets");
+  const data = (await res.json()) as {
+    ok?: boolean;
+    presets?: ScenarioPresets;
+  };
+  if (!data.presets) throw new Error("Response presets kosong");
+  return mergePresets(data.presets);
+}
+
+async function putPresets(presets: ScenarioPresets): Promise<ScenarioPresets> {
+  const res = await fetch("/api/presets", {
+    method: "PUT",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ presets }),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    presets?: ScenarioPresets;
+    error?: string;
+  };
+  if (!res.ok || !data.ok || !data.presets) {
+    throw new Error(data.error || "Gagal menyimpan presets");
+  }
+  return mergePresets(data.presets);
+}
+
 /**
- * Load/save preset skenario Admin (localStorage).
- * Public calculator membaca data yang sama.
+ * Load/save preset skenario shared (Vercel Redis via API).
+ * Semua user membaca data yang sama.
  */
 export function useScenarioPresets() {
   const [presets, setPresets] = useState<ScenarioPresets>(DEFAULT_PRESETS);
@@ -38,89 +64,105 @@ export function useScenarioPresets() {
 
   const clearToast = useCallback(() => setToast(null), []);
 
-  useEffect(() => {
-    setPresets(loadPresets());
-    setReady(true);
+  const reload = useCallback(async () => {
+    try {
+      const next = await fetchPresets();
+      setPresets(next);
+      return next;
+    } catch {
+      // fallback seed agar Public tetap jalan
+      setPresets(mergePresets(DEFAULT_PRESETS));
+      return null;
+    }
   }, []);
 
-  // Sync: tab lain (storage) + tab yang sama (custom event)
   useEffect(() => {
-    const reload = () => setPresets(loadPresets());
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEYS.scenarioPresets) {
-        reload();
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("bep-presets-updated", reload);
+    let cancelled = false;
+    (async () => {
+      await reload();
+      if (!cancelled) setReady(true);
+    })();
     return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("bep-presets-updated", reload);
+      cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
-  /** Simpan satu skenario ke localStorage (tombol Simpan) */
-  const saveScenario = useCallback(
-    (id: PresetScenarioId, config: ScenarioConfig) => {
+  // Poll ringan + event custom (admin simpan di tab yang sama)
+  useEffect(() => {
+    const onUpdated = () => {
+      void reload();
+    };
+    window.addEventListener("bep-presets-updated", onUpdated);
+    const interval = window.setInterval(() => {
+      void reload();
+    }, 60_000);
+    return () => {
+      window.removeEventListener("bep-presets-updated", onUpdated);
+      window.clearInterval(interval);
+    };
+  }, [reload]);
+
+  const persist = useCallback(
+    async (next: ScenarioPresets, successMsg: string): Promise<boolean> => {
       try {
-        // cloneConfig memastikan hpp + hppTambahan (saus) lengkap
-        const saved = cloneConfig({
-          ...config,
-          hppTambahan: {
-            sausSambal: Math.max(0, Number(config.hppTambahan?.sausSambal) || 0),
-            sausTomat: Math.max(0, Number(config.hppTambahan?.sausTomat) || 0),
-          },
-        });
-        const next = { ...presets, [id]: saved };
-        const ok = savePresets(next);
-        if (!ok) {
-          showToast("Gagal menyimpan data.", "error");
-          return false;
-        }
-        setPresets(next);
-        // Broadcast ke tab yang sama (storage event hanya antar-tab)
+        const saved = await putPresets(next);
+        setPresets(saved);
         window.dispatchEvent(
-          new CustomEvent("bep-presets-updated", { detail: next })
+          new CustomEvent("bep-presets-updated", { detail: saved })
         );
-        showToast(
-          `Data skenario ${id.toUpperCase()} berhasil disimpan.`,
-          "success"
-        );
+        showToast(successMsg, "success");
         return true;
-      } catch {
-        showToast("Gagal menyimpan data.", "error");
+      } catch (e) {
+        const msg =
+          e instanceof Error ? e.message : "Gagal menyimpan data.";
+        showToast(
+          msg.includes("Unauthorized")
+            ? "Sesi admin berakhir. Login ulang."
+            : msg,
+          "error"
+        );
         return false;
       }
     },
-    [presets, showToast]
+    [showToast]
   );
 
-  const resetAll = useCallback(() => {
+  const saveScenario = useCallback(
+    async (id: PresetScenarioId, config: ScenarioConfig) => {
+      const saved = cloneConfig({
+        ...config,
+        hppTambahan: {
+          sausSambal: Math.max(0, Number(config.hppTambahan?.sausSambal) || 0),
+          sausTomat: Math.max(0, Number(config.hppTambahan?.sausTomat) || 0),
+        },
+      });
+      const next = { ...presets, [id]: saved };
+      return persist(
+        next,
+        `Data skenario ${id.toUpperCase()} berhasil disimpan (shared).`
+      );
+    },
+    [presets, persist]
+  );
+
+  const resetAll = useCallback(async () => {
     const next = mergePresets(DEFAULT_PRESETS);
-    savePresets(next);
-    setPresets(next);
-    window.dispatchEvent(
-      new CustomEvent("bep-presets-updated", { detail: next })
-    );
-    showToast("Semua skenario direset ke default.", "success");
-  }, [showToast]);
+    return persist(next, "Semua skenario direset ke default (shared).");
+  }, [persist]);
 
   const resetOne = useCallback(
-    (id: PresetScenarioId) => {
+    async (id: PresetScenarioId) => {
       const next = { ...presets, [id]: cloneConfig(DEFAULT_PRESETS[id]) };
-      savePresets(next);
-      setPresets(next);
-      window.dispatchEvent(
-        new CustomEvent("bep-presets-updated", { detail: next })
+      return persist(
+        next,
+        `Skenario ${id.toUpperCase()} direset ke default (shared).`
       );
-      showToast(`Skenario ${id.toUpperCase()} direset ke default.`, "success");
     },
-    [presets, showToast]
+    [presets, persist]
   );
 
-  /** Salin seluruh config skenario `from` → `to` (persist + state) */
   const copyFrom = useCallback(
-    (from: PresetScenarioId, to: PresetScenarioId): boolean => {
+    async (from: PresetScenarioId, to: PresetScenarioId): Promise<boolean> => {
       if (from === to) {
         showToast("Pilih skenario sumber yang berbeda.", "error");
         return false;
@@ -130,41 +172,25 @@ export function useScenarioPresets() {
         showToast("Skenario sumber tidak ditemukan.", "error");
         return false;
       }
-      try {
-        const copied = cloneConfig({
-          ...source,
-          hppTambahan: {
-            sausSambal: Math.max(
-              0,
-              Number(source.hppTambahan?.sausSambal) || 0
-            ),
-            sausTomat: Math.max(
-              0,
-              Number(source.hppTambahan?.sausTomat) || 0
-            ),
-          },
-        });
-        const next = { ...presets, [to]: copied };
-        const ok = savePresets(next);
-        if (!ok) {
-          showToast("Gagal menyalin data.", "error");
-          return false;
-        }
-        setPresets(next);
-        window.dispatchEvent(
-          new CustomEvent("bep-presets-updated", { detail: next })
-        );
-        showToast(
-          `Berhasil disalin: ${from.toUpperCase()} → ${to.toUpperCase()}.`,
-          "success"
-        );
-        return true;
-      } catch {
-        showToast("Gagal menyalin data.", "error");
-        return false;
-      }
+      const copied = cloneConfig({
+        ...source,
+        hppTambahan: {
+          sausSambal: Math.max(
+            0,
+            Number(source.hppTambahan?.sausSambal) || 0
+          ),
+          sausTomat: Math.max(0, Number(source.hppTambahan?.sausTomat) || 0),
+        },
+      });
+      const next = { ...presets, [to]: copied };
+      // Update draft UI segera lewat parent config; persist async
+      setPresets(next);
+      return persist(
+        next,
+        `Berhasil disalin: ${from.toUpperCase()} → ${to.toUpperCase()} (shared).`
+      );
     },
-    [presets, showToast]
+    [presets, persist, showToast]
   );
 
   return {
@@ -177,5 +203,6 @@ export function useScenarioPresets() {
     resetAll,
     resetOne,
     copyFrom,
+    reload,
   };
 }

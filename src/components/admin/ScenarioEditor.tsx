@@ -26,11 +26,11 @@ interface ScenarioEditorProps {
   scenarioId: PresetScenarioId;
   config: ScenarioConfig;
   presets: ScenarioPresets;
-  /** Simpan ke localStorage (tombol Simpan) */
-  onSave: (config: ScenarioConfig) => boolean;
-  onReset: () => void;
+  /** Simpan ke store shared (tombol Simpan) */
+  onSave: (config: ScenarioConfig) => boolean | Promise<boolean>;
+  onReset: () => void | Promise<void | boolean>;
   /** Salin dari skenario lain → skenario aktif; return true jika berhasil */
-  onCopyFrom: (from: PresetScenarioId) => boolean;
+  onCopyFrom: (from: PresetScenarioId) => boolean | Promise<boolean>;
 }
 
 function firstOtherScenario(current: PresetScenarioId): PresetScenarioId {
@@ -111,36 +111,39 @@ export function ScenarioEditor({
     }));
   }
 
-  function handleSave() {
+  async function handleSave() {
     setSaving(true);
-    // Pastikan pcs sinkron sebelum simpan
     const toSave = {
       ...draft,
       quantities: syncPackPcs(draft.quantities),
     };
     setDraft(toSave);
-    onSave(toSave);
-    setSaving(false);
+    try {
+      await onSave(toSave);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleCopy() {
-    const from = copySource === scenarioId ? firstOtherScenario(scenarioId) : copySource;
+  async function handleCopy() {
+    const from =
+      copySource === scenarioId ? firstOtherScenario(scenarioId) : copySource;
     if (from === scenarioId) return;
 
     const source = presets[from];
     if (!source) return;
 
     setCopying(true);
-    // 1) Update draft dulu agar UI langsung berubah
     const copied = cloneConfig(source);
     setDraft(copied);
-    // 2) Persist ke parent/localStorage
-    const ok = onCopyFrom(from);
-    if (!ok) {
-      // Kembalikan draft ke config aktif jika gagal
-      setDraft(cloneConfig(config));
+    try {
+      const ok = await onCopyFrom(from);
+      if (!ok) {
+        setDraft(cloneConfig(config));
+      }
+    } finally {
+      setCopying(false);
     }
-    setCopying(false);
   }
 
   return (

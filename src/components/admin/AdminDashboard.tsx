@@ -10,10 +10,14 @@ import { Toast } from "@/components/ui/Toast";
 import { useInvestmentPackages } from "@/hooks/useInvestmentPackages";
 import { useScenarioPresets } from "@/hooks/useScenarioPresets";
 import { PRESET_SCENARIOS } from "@/lib/constants";
-import type { InvestmentPackages, PresetScenarioId, ScenarioConfig } from "@/types";
+import type {
+  InvestmentPackages,
+  PresetScenarioId,
+  ScenarioConfig,
+} from "@/types";
 
 interface AdminDashboardProps {
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
 }
 
 export function AdminDashboard({ onLogout }: AdminDashboardProps) {
@@ -44,22 +48,28 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
   );
 
   const handleSaveInvestment = useCallback(
-    (next: InvestmentPackages) => {
-      const ok = saveInvestment(next);
+    async (next: InvestmentPackages) => {
+      const ok = await saveInvestment(next);
       if (ok) {
-        showToast("Harga paket Booth & Gerobak berhasil disimpan.", "success");
+        showToast(
+          "Harga paket Booth & Gerobak berhasil disimpan (shared).",
+          "success"
+        );
       } else {
-        showToast("Gagal menyimpan harga paket.", "error");
+        showToast(
+          "Gagal menyimpan harga paket. Login ulang jika sesi habis.",
+          "error"
+        );
       }
       return ok;
     },
     [saveInvestment, showToast]
   );
 
-  const handleResetInvestment = useCallback(() => {
-    const ok = resetInvestment();
+  const handleResetInvestment = useCallback(async () => {
+    const ok = await resetInvestment();
     if (ok) {
-      showToast("Harga paket direset ke default.", "success");
+      showToast("Harga paket direset ke default (shared).", "success");
     }
     return ok;
   }, [resetInvestment, showToast]);
@@ -67,7 +77,9 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
   if (!presetsReady || !investmentReady) {
     return (
       <Card>
-        <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">Memuat…</p>
+        <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+          Memuat data shared…
+        </p>
       </Card>
     );
   }
@@ -86,22 +98,34 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
             Admin Dashboard
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Atur kuantitas, harga jual, HPP, dan paket Booth/Gerobak. Tekan{" "}
-            <span className="font-medium">Simpan</span> agar data dipakai di
-            Public.
+            Atur kuantitas, harga jual, HPP, dan paket Booth/Gerobak. Data{" "}
+            <span className="font-medium">shared</span> untuk semua pengunjung.
+            Tekan <span className="font-medium">Simpan</span> agar tersimpan di
+            server.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={resetAll}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void resetAll();
+            }}
+          >
             Reset Semua
           </Button>
-          <Button variant="ghost" size="sm" onClick={onLogout}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              void onLogout();
+            }}
+          >
             Keluar
           </Button>
         </div>
       </div>
 
-      {/* Harga Paket — global untuk BEP Ringkasan */}
       <InvestmentPackagesCard
         packages={packages}
         onSave={handleSaveInvestment}

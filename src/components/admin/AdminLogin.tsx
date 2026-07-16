@@ -7,12 +7,13 @@ import { Input } from "@/components/ui/Input";
 
 interface AdminLoginProps {
   error: string | null;
-  onLogin: (password: string) => boolean;
+  onLogin: (password: string) => boolean | Promise<boolean>;
   onClearError?: () => void;
 }
 
 export function AdminLogin({ error, onLogin, onClearError }: AdminLoginProps) {
   const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <div className="mx-auto w-full max-w-md pt-4 sm:pt-10">
@@ -21,15 +22,20 @@ export function AdminLogin({ error, onLogin, onClearError }: AdminLoginProps) {
           Admin Dashboard
         </h1>
         <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
-          Masuk untuk mengatur parameter skenario
+          Masuk untuk mengatur parameter skenario (shared untuk semua user)
         </p>
       </div>
       <Card title="Login" description="Password admin diperlukan">
         <form
           className="flex flex-col gap-4"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            onLogin(password);
+            setSubmitting(true);
+            try {
+              await onLogin(password);
+            } finally {
+              setSubmitting(false);
+            }
           }}
         >
           <Input
@@ -45,8 +51,13 @@ export function AdminLogin({ error, onLogin, onClearError }: AdminLoginProps) {
               onClearError?.();
             }}
           />
-          <Button type="submit" size="lg" className="w-full">
-            Masuk
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={submitting}
+          >
+            {submitting ? "Memeriksa…" : "Masuk"}
           </Button>
         </form>
       </Card>

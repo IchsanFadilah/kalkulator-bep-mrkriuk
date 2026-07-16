@@ -1,80 +1,109 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { STORAGE_KEYS } from "@/lib/constants";
-import {
-  DEFAULT_INVESTMENT,
-  loadInvestment,
-  saveInvestment,
-} from "@/lib/investment";
+import { DEFAULT_INVESTMENT, mergeInvestment } from "@/lib/investment";
 import type { InvestmentPackages } from "@/types";
 
+async function fetchInvestment(): Promise<InvestmentPackages> {
+  const res = await fetch("/api/investment", {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Gagal memuat investment");
+  const data = (await res.json()) as {
+    packages?: InvestmentPackages;
+  };
+  if (!data.packages) throw new Error("Response kosong");
+  return mergeInvestment(data.packages);
+}
+
+async function putInvestment(
+  packages: InvestmentPackages
+): Promise<InvestmentPackages> {
+  const res = await fetch("/api/investment", {
+    method: "PUT",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ packages }),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    packages?: InvestmentPackages;
+    error?: string;
+  };
+  if (!res.ok || !data.ok || !data.packages) {
+    throw new Error(data.error || "Gagal menyimpan");
+  }
+  return mergeInvestment(data.packages);
+}
+
 /**
- * Harga paket Booth & Gerobak (Admin → BEP di Ringkasan Public).
+ * Harga paket Booth & Gerobak — shared via API (Redis).
  */
 export function useInvestmentPackages() {
   const [packages, setPackages] =
     useState<InvestmentPackages>(DEFAULT_INVESTMENT);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    setPackages(loadInvestment());
-    setReady(true);
+  const reload = useCallback(async () => {
+    try {
+      const next = await fetchInvestment();
+      setPackages(next);
+      return next;
+    } catch {
+      setPackages(DEFAULT_INVESTMENT);
+      return null;
+    }
   }, []);
 
   useEffect(() => {
-    const apply = (raw: InvestmentPackages) => {
-      setPackages({
-        booth: Math.max(0, Number(raw.booth) || 0),
-        gerobak: Math.max(0, Number(raw.gerobak) || 0),
-      });
-    };
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEYS.investmentPackages) {
-        apply(loadInvestment());
-      }
-    };
-
-    // Tab/komponen lain: pakai detail event bila ada, hindari reload ganda di tab yang sama
-    const onUpdated = (e: Event) => {
-      const detail = (e as CustomEvent<InvestmentPackages>).detail;
-      if (detail && typeof detail === "object") {
-        apply(detail);
-      } else {
-        apply(loadInvestment());
-      }
-    };
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("bep-investment-updated", onUpdated);
+    let cancelled = false;
+    (async () => {
+      await reload();
+      if (!cancelled) setReady(true);
+    })();
     return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("bep-investment-updated", onUpdated);
+      cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
-  const save = useCallback((next: InvestmentPackages) => {
+  useEffect(() => {
+    const onUpdated = () => {
+      void reload();
+    };
+    window.addEventListener("bep-investment-updated", onUpdated);
+    const interval = window.setInterval(() => {
+      void reload();
+    }, 60_000);
+    return () => {
+      window.removeEventListener("bep-investment-updated", onUpdated);
+      window.clearInterval(interval);
+    };
+  }, [reload]);
+
+  const save = useCallback(async (next: InvestmentPackages) => {
     const merged = {
       booth: Math.max(0, Number(next.booth) || 0),
       gerobak: Math.max(0, Number(next.gerobak) || 0),
     };
-    const ok = saveInvestment(merged);
-    if (ok) {
-      setPackages(merged);
+    try {
+      const saved = await putInvestment(merged);
+      setPackages(saved);
       window.dispatchEvent(
-        new CustomEvent("bep-investment-updated", { detail: merged })
+        new CustomEvent("bep-investment-updated", { detail: saved })
       );
+      return true;
+    } catch {
+      return false;
     }
-    return ok;
   }, []);
 
-  const reset = useCallback(() => {
+  const reset = useCallback(async () => {
     return save({
       booth: DEFAULT_INVESTMENT.booth,
       gerobak: DEFAULT_INVESTMENT.gerobak,
     });
   }, [save]);
 
-  return { packages, ready, save, reset };
+  return { packages, ready, save, reset, reload };
 }
